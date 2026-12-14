@@ -1,0 +1,140 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Trader</title>
+<style>
+body{background:#090f1c;color:white;font-family:Arial;padding:18px}
+h1{color:#38bdf8}
+.card{background:#162132;padding:18px;border-radius:16px;margin:12px 0}
+button{padding:12px;border:0;border-radius:8px;margin:4px;color:white;font-weight:bold}
+.start{background:#16a34a}
+.pause{background:#ca8a04}
+.stop{background:#dc2626}
+small{color:#94a3b8}
+</style>
+</head>
+<body>
+<h1>JARVIS TRADER</h1>
+<small>V1.0 | PAPER TRADING</small>
+<div class="card">
+Capitale virtuale
+<h1 id="balance">250.00 USDT</h1>
+Liquidità: <span id="cash"></span>
+<p id="status">In attesa</p>
+<button class="start" onclick="start()">AVVIA</button>
+<button class="pause" onclick="halt('In pausa')">PAUSA</button>
+<button class="stop" onclick="halt('Arrestato')">ARRESTA</button>
+</div>
+<div class="card">
+<h3>Mercato</h3>
+<div id="market"></div>
+</div>
+<div class="card">
+<h3>Operazioni virtuali</h3>
+<div id="log"></div>
+</div>
+<script>
+const coins=['BTC','ETH','SOL','ADA'];
+const fee=0.001;
+let s=JSON.parse(localStorage.getItem('jarvis1')||'null')||
+{cash:250,pos:{},logs:[],marks:{},start:0,day:'',base:250};
+let timer=null,active=false,busy=false,locked=false;
+
+function save(){
+localStorage.setItem('jarvis1',JSON.stringify(s));
+}
+function equity(){
+return s.cash+Object.entries(s.pos).reduce((a,[k,p])=>
+a+p.qty*(s.marks[k]||p.price)*(1-fee),0);
+}
+function render(){
+document.getElementById('balance').textContent=equity().toFixed(2)+' USDT';
+document.getElementById('cash').textContent=s.cash.toFixed(2)+' USDT';
+document.getElementById('log').textContent=s.logs.join('\n');
+document.getElementById('log').style.whiteSpace='pre-wrap';
+}
+function log(t){
+s.logs.unshift(new Date().toLocaleString('it-IT')+' | '+t);
+save();
+}
+function ema(a,n){
+return a.reduce((x,y)=>x+(y-x)*2/(n+1),a[0]);
+}
+function rsi(a){
+let g=0,l=0;
+for(let i=1;i<a.length;i++){
+let d=a[i]-a[i-1];
+g=(g*13+Math.max(d,0))/14;
+l=(l*13+Math.max(-d,0))/14;
+}
+return l===0?(g===0?50:100):100-100/(1+g/l);
+}
+async function scan(){
+if(!active||busy)return;
+busy=true;
+try{
+if(Date.now()-s.start>=30*86400000){
+halt('Test di 30 giorni terminato');
+return;
+}
+let data=await Promise.all(coins.map(async c=>{
+let res=await fetch('https://data-api.binance.vision/api/v3/klines?symbol='+c+'USDT&interval=15m&limit=100');
+if(!res.ok)throw Error('API non disponibile');
+let rows=await res.json();
+let closed=rows.filter(x=>x[6]<Date.now());
+let a=closed.map(x=>Number(x[4]));
+let v=closed.map(x=>Number(x[5]));
+let p=Number(rows.at(-1)[4]);
+return {c,p,r:rsi(a),fast:ema(a,9),slow:ema(a,21),
+vol:v.at(-1)>v.slice(-21,-1).reduce((x,y)=>x+y,0)/20};
+}));
+if(!active)return;
+data.forEach(x=>s.marks[x.c]=x.p);
+let day=new Date().toLocaleDateString('it-IT');
+if(day!==s.day){
+s.day=day;s.base=equity();locked=false;
+}
+if(equity()<=s.base*0.95)locked=true;
+data.forEach(({c,p,r,fast,slow,vol})=>{
+let q=s.pos[c];
+if(q&&(p<=q.price*0.97||p>=q.price*1.06||locked)){
+s.cash+=q.qty*p*(1-fee);
+delete s.pos[c];
+log('VENDITA '+c+' @ '+p);
+}else if(!q&&!locked&&s.cash>=25&&r<60&&r>40&&fast>slow&&vol){
+s.cash-=25;
+s.pos[c]={price:p,qty:25*(1-fee)/p};
+log('ACQUISTO '+c+' @ '+p);
+}
+});
+document.getElementById('market').innerHTML=data.map(x=>
+'<p>'+x.c+' — '+x.p+' USDT | RSI '+x.r.toFixed(1)+'</p>').join('');
+document.getElementById('status').textContent=locked?
+'Limite perdita giornaliera raggiunto':'Agente attivo';
+save();render();
+}catch(e){
+document.getElementById('status').textContent='Errore dati: '+e.message;
+}finally{busy=false;}
+}
+function start(){
+if(active)return;
+active=true;
+if(!s.start)s.start=Date.now();
+save();
+document.getElementById('status').textContent='Analisi mercato...';
+scan();
+timer=setInterval(scan,900000);
+}
+function halt(t){
+active=false;
+clearInterval(timer);
+document.getElementById('status').textContent=t;
+save();render();
+}
+render();
+</script>
+</body>
+</html>
