@@ -105,36 +105,4 @@ s.cash+=q.qty*p*(1-fee);
 delete s.pos[c];
 log('VENDITA '+c+' @ '+p);
 }else if(!q&&!locked&&s.cash>=25&&r<60&&r>40&&fast>slow&&vol){
-s.cash-=25;
-s.pos[c]={price:p,qty:25*(1-fee)/p};
-log('ACQUISTO '+c+' @ '+p);
-}
-});
-document.getElementById('market').innerHTML=data.map(x=>
-'<p>'+x.c+' — '+x.p+' USDT | RSI '+x.r.toFixed(1)+'</p>').join('');
-document.getElementById('status').textContent=locked?
-'Limite perdita giornaliera raggiunto':'Agente attivo';
-save();render();
-}catch(e){
-document.getElementById('status').textContent='Errore dati: '+e.message
-}finally{busy=false;}
-}
-function start(){
-if(active)return;
-active=true;
-if(!s.start)s.start=Date.now();
-save();
-document.getElementById('status').textContent='Analisi mercato...';
-scan();
-timer=setInterval(scan,900000);
-}
-function halt(t){
-active=false;
-clearInterval(timer);
-document.getElementById('status').textContent=t;
-save();render();
-}
-render();
-</script>
-</body>
-</html>
+s.cash-=
